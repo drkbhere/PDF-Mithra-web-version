@@ -1,0 +1,15 @@
+[Unit]
+Description=Pdf-Mithra Web App
+After=network.target
+
+[Service]
+User=root
+WorkingDirectory=/root/Pdf-Mithra/web/backend
+ExecStart=/root/Pdf-Mithra/web/venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+# Give the process a clean environment
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

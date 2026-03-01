@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDF-Mithra — PDF Annotation Extractor</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header>
+    <div class="header-inner">
+      <div class="logo">
+        <img src="logo.png" alt="PDF-Mithra logo" class="logo-img">
+        <div>
+          <h1>PDF-Mithra</h1>
+          <p class="tagline">Your friendly companion for PDF highlights</p>
+        </div>
+      </div>
+      <span class="header-free-badge">Always free</span>
+    </div>
+  </header>
+
+  <!-- ── Error banner (hidden by default) ── -->
+  <div id="error-banner" class="error-banner hidden">
+    <span id="error-text"></span>
+    <button id="error-close" class="error-close" aria-label="Dismiss">✕</button>
+  </div>
+
+  <!-- ── Drop zone ── -->
+  <main id="main">
+    <!-- Invisible full-page drag target -->
+    <div id="page-drag-overlay" class="page-drag-overlay hidden"></div>
+
+    <div id="drop-zone" class="drop-zone" role="button" tabindex="0"
+         aria-label="Drop a PDF here or click to select">
+      <img src="logo.png" alt="" class="drop-logo" aria-hidden="true">
+      <p class="drop-title">Drop a PDF here</p>
+      <p class="drop-sub">or <span class="browse-link">click to select a file</span></p>
+      <div class="trust-strip">
+        <span class="trust-badge">✓ Always free</span>
+        <span class="trust-sep">·</span>
+        <span class="trust-badge">✓ Private</span>
+        <span class="trust-sep">·</span>
+        <span class="trust-badge">✓ No account needed</span>
+      </div>
+      <p id="usage-count" class="drop-hint hidden"></p>
+      <p class="drop-hint">Up to 20 MB &nbsp;·&nbsp; annotations extracted instantly</p>
+      <!-- File input is NOT inside a label — avoids double-open bug -->
+      <input type="file" id="file-input" accept=".pdf" hidden>
+    </div>
+  </main>
+
+  <!-- ── Loading overlay ── -->
+  <div id="loading" class="loading hidden" aria-live="polite">
+    <img src="logo.png" alt="" class="loading-logo">
+    <div class="spinner"></div>
+    <p id="loading-msg">Extracting annotations…</p>
+  </div>
+
+  <!-- ── Results ── -->
+  <section id="results" class="results hidden">
+
+    <!-- PDF info card -->
+    <div class="pdf-card">
+      <div class="pdf-thumb-col">
+        <img id="pdf-thumb" class="pdf-thumb hidden" alt="First page preview">
+        <div id="pdf-thumb-placeholder" class="pdf-thumb-ph">📄</div>
+      </div>
+      <div class="pdf-info">
+        <p id="info-filename" class="info-filename"></p>
+        <p id="info-author"   class="info-sub hidden"></p>
+        <p id="info-stats"    class="info-sub"></p>
+
+        <div class="copy-bar">
+          <button id="btn-copy-word" class="btn btn-word">
+            <span class="btn-badge">W</span>Copy for Word
+          </button>
+          <button id="btn-copy-obsidian" class="btn btn-obsidian">
+            <span class="btn-badge">#</span>Copy for Obsidian
+          </button>
+          <button id="btn-reupload" class="btn btn-ghost btn-sm">Open another</button>
+        </div>
+        <div id="doi-row" class="doi-row hidden">
+          <span class="doi-label">DOI</span>
+          <span id="doi-value" class="doi-value"></span>
+          <button id="btn-bibtex" class="btn btn-bibtex btn-sm">Copy BibTeX</button>
+        </div>
+        <p id="copy-feedback" class="copy-feedback hidden"></p>
+      </div>
+    </div>
+
+    <!-- Filter bar -->
+    <div class="filter-bar">
+      <div id="color-pills" class="pills" role="group" aria-label="Filter by colour"></div>
+      <select id="type-filter" class="select select-sm" aria-label="Filter by type">
+        <option value="">All Types</option>
+      </select>
+      <div class="search-wrap">
+        <input id="search-input" type="search" placeholder="Search annotations…"
+               class="search-input" aria-label="Search annotations">
+      </div>
+      <button id="btn-reset" class="btn btn-ghost btn-sm">Reset</button>
+      <span id="count-label" class="count-label"></span>
+    </div>
+
+    <!-- Cards / empty state -->
+    <div id="cards" class="cards" role="list"></div>
+
+    <div id="no-results" class="no-results hidden" aria-live="polite">
+      No annotations match the current filters.
+    </div>
+
+    <div id="empty-state" class="empty-state hidden">
+      <img src="logo.png" alt="" class="empty-logo">
+      <h3>No annotations found</h3>
+      <p>This PDF doesn't have any highlights or comments yet.<br>
+         Open it in a PDF reader, highlight some text, then upload it again.</p>
+    </div>
+
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>
