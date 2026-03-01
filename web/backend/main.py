@@ -8,7 +8,9 @@ desktop src/ folder.
 
 import base64
 import csv
+import hashlib
 import io
+import json
 import math
 import re
 import statistics
@@ -19,11 +21,14 @@ from pathlib import Path
 from typing import Any
 
 import fitz  # PyMuPDF
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
 
 # ─── Annotation type codes ────────────────────────────────────────────────────
 HIGHLIGHT  = 8
@@ -98,27 +103,58 @@ MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB
 
 DOI_RE = re.compile(r"\b(10\.\d{4,}/[^\s\"<>\]\[\)\(,]+)", re.IGNORECASE)
 
-# ─── Usage counter ─────────────────────────────────────────────────────────────
-_COUNTER_FILE = Path(__file__).parent / "usage_count.txt"
-_counter_lock = threading.Lock()
+# ─── Unified stats (visits + unique visitors + PDFs processed) ────────────────
+_STATS_FILE  = Path(__file__).parent / "stats.json"
+_stats_lock  = threading.Lock()
 
 
-def _increment_counter() -> int:
-    with _counter_lock:
-        try:
-            count = int(_COUNTER_FILE.read_text().strip()) if _COUNTER_FILE.exists() else 0
-        except ValueError:
-            count = 0
-        count += 1
-        _COUNTER_FILE.write_text(str(count))
-        return count
-
-
-def _read_counter() -> int:
+def _load_stats() -> dict:
     try:
-        return int(_COUNTER_FILE.read_text().strip()) if _COUNTER_FILE.exists() else 0
-    except (ValueError, OSError):
-        return 0
+        if _STATS_FILE.exists():
+            return json.loads(_STATS_FILE.read_text())
+    except Exception:
+        pass
+    # Migrate legacy usage_count.txt if present
+    legacy = Path(__file__).parent / "usage_count.txt"
+    pdfs = 0
+    if legacy.exists():
+        try:
+            pdfs = int(legacy.read_text().strip())
+        except ValueError:
+            pass
+    return {"pdfs_processed": pdfs, "visits": 0, "unique_visitors": 0, "visitor_hashes": []}
+
+
+def _save_stats(stats: dict) -> None:
+    _STATS_FILE.write_text(json.dumps(stats))
+
+
+def _increment_pdfs() -> None:
+    with _stats_lock:
+        s = _load_stats()
+        s["pdfs_processed"] = s.get("pdfs_processed", 0) + 1
+        _save_stats(s)
+
+
+def _record_visit(ip: str, ua: str = "") -> None:
+    h = hashlib.sha256(f"{ip}:{ua[:120]}".encode()).hexdigest()[:14]
+    with _stats_lock:
+        s = _load_stats()
+        s["visits"] = s.get("visits", 0) + 1
+        hashes: set[str] = set(s.get("visitor_hashes", []))
+        hashes.add(h)
+        s["visitor_hashes"] = list(hashes)
+        s["unique_visitors"] = len(hashes)
+        _save_stats(s)
+
+
+def _read_stats() -> dict:
+    s = _load_stats()
+    return {
+        "pdfs_processed":  s.get("pdfs_processed", 0),
+        "visits":          s.get("visits", 0),
+        "unique_visitors": s.get("unique_visitors", 0),
+    }
 
 FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
 
@@ -666,7 +702,11 @@ def format_word_html(
 
 
 # ─── FastAPI app ──────────────────────────────────────────────────────────────
-app = FastAPI(title="Pdf-Mithra", version="1.0.0")
+limiter = Limiter(key_func=get_remote_address)
+
+app = FastAPI(title="PDF-Mithra", version="1.0.0")
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 app.add_middleware(
     CORSMiddleware,
@@ -676,9 +716,22 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def track_visits(request: Request, call_next):
+    response = await call_next(request)
+    if (request.method == "GET"
+            and request.url.path == "/"
+            and response.status_code == 200):
+        ip = request.client.host if request.client else "unknown"
+        ua = request.headers.get("user-agent", "")
+        _record_visit(ip, ua)
+    return response
+
+
 # ── /api/extract ─────────────────────────────────────────────────────────────
 @app.post("/api/extract")
-async def api_extract(file: UploadFile = File(...)):
+@limiter.limit("10/minute")
+async def api_extract(request: Request, file: UploadFile = File(...)):
     filename = file.filename or "document.pdf"
     if not filename.lower().endswith(".pdf"):
         raise HTTPException(400, "Only PDF files are accepted.")
@@ -727,7 +780,7 @@ async def api_extract(file: UploadFile = File(...)):
     except Exception:
         pass
 
-    _increment_counter()
+    _increment_pdfs()
 
     return {
         "annotations": annotations,
@@ -787,12 +840,13 @@ async def api_presets():
 # ── /api/stats ────────────────────────────────────────────────────────────────
 @app.get("/api/stats")
 async def api_stats():
-    return {"pdfs_processed": _read_counter()}
+    return _read_stats()
 
 
 # ── /api/bibtex ───────────────────────────────────────────────────────────────
 @app.get("/api/bibtex")
-def api_bibtex(doi: str):
+@limiter.limit("30/minute")
+def api_bibtex(request: Request, doi: str):
     """Fetch BibTeX from CrossRef for a given DOI (sync — runs in thread pool)."""
     if not DOI_RE.match(doi):
         raise HTTPException(400, "Invalid DOI format.")

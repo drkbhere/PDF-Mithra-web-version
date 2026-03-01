@@ -454,9 +454,13 @@ const usageCountEl = $("usage-count");
     state.colorHex = presetsData.colors || {};
 
     const statsData = await statsRes.json();
-    const n = statsData.pdfs_processed || 0;
-    if (n > 0) {
-      usageCountEl.textContent = `${n.toLocaleString()} PDF${n !== 1 ? "s" : ""} analyzed so far`;
+    const pdfs     = statsData.pdfs_processed  || 0;
+    const visitors = statsData.unique_visitors  || 0;
+    const parts = [];
+    if (visitors > 0) parts.push(`${visitors.toLocaleString()} researcher${visitors !== 1 ? "s" : ""}`);
+    if (pdfs > 0)     parts.push(`${pdfs.toLocaleString()} PDF${pdfs !== 1 ? "s" : ""} analyzed`);
+    if (parts.length) {
+      usageCountEl.textContent = parts.join(" · ");
       usageCountEl.classList.remove("hidden");
     }
   } catch (_) { /* non-fatal */ }
