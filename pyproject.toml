@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pdf-swiss-army-knife"
+version = "1.0.0"
+description = "A 25-command CLI + GUI toolkit for academic PDF workflows"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [
+    { name = "Karthikeyan Balakumar" },
+]
+dependencies = [
+    "click>=8.0",
+    "PyMuPDF>=1.24",
+    "pyperclip>=1.8",
+]
+
+[project.optional-dependencies]
+ocr = ["ocrmypdf>=16.0"]
+gui = ["tkinterdnd2>=0.4"]
+
+[project.scripts]
+pdf-toolkit = "pdf_toolkit:cli"
+pdf-toolkit-gui = "pdf_toolkit_gui:main"
+
+[tool.setuptools]
+py-modules = ["pdf_toolkit", "pdf_toolkit_gui"]
+packages = ["pdf_toolkit_core"]
